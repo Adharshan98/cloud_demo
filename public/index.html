@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CloudTask – Student Task Manager</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="container header-inner">
+      <div class="logo" aria-hidden="true">&#9729;</div>
+      <div>
+        <h1>CloudTask</h1>
+        <p class="subtitle">Student Task Manager – AWS EC2 Deployment</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Statistics dashboard (values filled in by script.js) -->
+    <section class="stats" aria-label="Task statistics">
+      <div class="stat">
+        <span class="stat-label">Total Tasks</span>
+        <span class="stat-value" id="stat-total">0</span>
+      </div>
+      <div class="stat stat-pending">
+        <span class="stat-label">Pending</span>
+        <span class="stat-value" id="stat-pending">0</span>
+      </div>
+      <div class="stat stat-completed">
+        <span class="stat-label">Completed</span>
+        <span class="stat-value" id="stat-completed">0</span>
+      </div>
+    </section>
+
+    <!-- Live status of the frontend -> API -> server chain -->
+    <section class="card status-card">
+      <h2><span aria-hidden="true">&#9729;</span> Cloud Deployment Status</h2>
+      <ul class="status-list">
+        <li id="status-app"><span class="dot dot-ok"></span>Application Online</li>
+        <li id="status-api"><span class="dot dot-wait"></span>Checking backend API...</li>
+        <li id="status-server"><span class="dot dot-wait"></span>Server Status: Checking...</li>
+      </ul>
+    </section>
+
+    <section class="card form-card">
+      <h2>Add a Task</h2>
+      <form id="task-form" autocomplete="off" novalidate>
+        <div class="field">
+          <label for="title">Task title <span class="required">*</span></label>
+          <input type="text" id="title" name="title" placeholder="e.g. Complete Cloud Computing DA" maxlength="120" />
+        </div>
+        <div class="field">
+          <label for="description">Description <span class="optional">(optional)</span></label>
+          <textarea id="description" name="description" rows="3" placeholder="e.g. Deploy the application on AWS EC2"></textarea>
+        </div>
+        <div class="field field-priority">
+          <label for="priority">Priority</label>
+          <select id="priority" name="priority">
+            <option value="low">Low</option>
+            <option value="medium" selected>Medium</option>
+            <option value="high">High</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary" id="submit-btn">Add Task</button>
+      </form>
+    </section>
+
+    <div id="message" class="message" role="status" hidden></div>
+
+    <section class="list-section">
+      <div class="list-head">
+        <h2>Tasks</h2>
+        <div class="filters" id="filters" role="group" aria-label="Filter tasks">
+          <button class="filter active" data-filter="all" aria-pressed="true">All</button>
+          <button class="filter" data-filter="pending" aria-pressed="false">Pending</button>
+          <button class="filter" data-filter="completed" aria-pressed="false">Completed</button>
+        </div>
+      </div>
+      <div id="task-list" class="task-list"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p class="footer-title">CloudTask</p>
+      <p class="footer-sub">Full-Stack Student Task Manager</p>
+      <p class="footer-stack">
+        Frontend: HTML / CSS / JavaScript &middot;
+        Backend: Node.js / Express &middot;
+        Deployment: AWS EC2
+      </p>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>

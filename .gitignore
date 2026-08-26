@@ -1,0 +1,6 @@
+node_modules/
+npm-debug.log*
+data/tasks.json
+.env
+*.pem
+.DS_Store
