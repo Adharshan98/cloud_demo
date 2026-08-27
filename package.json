@@ -4,7 +4,8 @@
   "description": "CloudTask - Student Task Manager (Cloud Computing DA1, AWS EC2 deployment)",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "db:show": "node scripts/show-db.js"
   },
   "engines": {
     "node": ">=18"

@@ -627,7 +627,19 @@ curl http://<EC2-PUBLIC-IP>/api/tasks
 
 ### Inspecting the database directly
 
-Useful during the demo to prove a real database is in use:
+Useful during the demo to prove a real database is in use.
+
+**Option A - built-in script (no extra install):**
+
+```bash
+cd ~/cloud_demo
+npm run db:show
+```
+
+Prints the database path, the table list, the `tasks` schema, every row, and a
+count grouped by status.
+
+**Option B - the sqlite3 command-line shell:**
 
 ```bash
 sudo apt install -y sqlite3
@@ -640,6 +652,10 @@ sqlite> SELECT id, title, priority, status FROM tasks;
 sqlite> SELECT status, COUNT(*) FROM tasks GROUP BY status;
 sqlite> .quit
 ```
+
+**Live demo sequence** - add a task in the browser, then immediately run
+`npm run db:show` on the instance and point out the new row. Marking it complete
+in the UI and re-running shows `status` flip from `pending` to `completed`.
 
 ### Backing it up
 
