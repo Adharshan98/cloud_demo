@@ -1,6 +1,12 @@
 node_modules/
 npm-debug.log*
+# SQLite database and its write-ahead log files - runtime data, never committed
+data/*.db
+data/*.db-wal
+data/*.db-shm
+# legacy JSON store (kept for reference after the SQLite migration)
 data/tasks.json
+data/tasks.json.migrated
 .env
 *.pem
 .DS_Store

@@ -9,9 +9,15 @@
   "engines": {
     "node": ">=18"
   },
-  "keywords": ["aws", "ec2", "express", "task-manager"],
+  "keywords": [
+    "aws",
+    "ec2",
+    "express",
+    "task-manager"
+  ],
   "license": "MIT",
   "dependencies": {
+    "better-sqlite3": "^13.0.3",
     "express": "^4.19.2"
   }
 }

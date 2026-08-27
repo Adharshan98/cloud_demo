@@ -7,7 +7,7 @@ and **PM2** keeping the Node.js process alive.
 
 * **Frontend:** HTML5, CSS3, Vanilla JavaScript (no frameworks)
 * **Backend:** Node.js + Express.js REST API
-* **Storage:** local JSON file (`data/tasks.json`) — no external database
+* **Database:** SQLite (`data/cloudtask.db`) via `better-sqlite3`, running on the EC2 instance itself
 * **Deployment:** Ubuntu on AWS EC2 + Nginx + PM2
 
 ---
@@ -26,7 +26,7 @@ Nginx  (reverse proxy on the EC2 instance)
 Node.js + Express
    │
    ▼
-data/tasks.json   (on the EC2 EBS volume)
+SQLite  (data/cloudtask.db on the EC2 EBS volume)
 ```
 
 Request flow inside the app:
@@ -35,8 +35,8 @@ Request flow inside the app:
 Frontend (public/script.js)
    ↓ fetch()
 Express REST API (server.js)
-   ↓ read/write
-data/tasks.json
+   ↓ db.js
+SQLite (data/cloudtask.db)
    ↓ JSON response
 Frontend updates the UI
 ```
@@ -56,8 +56,10 @@ cloudtask/
 ├── .gitignore
 ├── nginx-cloudtask.conf     # Example Nginx reverse proxy config
 │
+├── db.js                    # SQLite schema + queries
+│
 ├── data/
-│   └── tasks.json           # Task storage (auto-created if missing)
+│   └── cloudtask.db         # SQLite database (auto-created, git-ignored)
 │
 └── public/
     ├── index.html           # UI
@@ -92,9 +94,8 @@ Each task record:
 }
 ```
 
-`priority` is `"low"`, `"medium"` or `"high"` (default `"medium"`). Tasks saved before
-this field existed are read back as `"medium"` automatically - no manual editing of
-`tasks.json` is needed.
+`priority` is `"low"`, `"medium"` or `"high"` (default `"medium"`). Anything missing or
+unrecognised is stored as `"medium"`, so no manual data fixing is ever needed.
 
 ---
 
@@ -114,8 +115,8 @@ Then open:
 http://localhost:3000
 ```
 
-The server creates `data/` and `data/tasks.json` automatically on first run, and the
-tasks persist after the server is restarted.
+The server creates `data/` and the SQLite database `data/cloudtask.db` automatically on
+first run, and the tasks persist after the server is restarted. See section 10 for details.
 
 To run on a different port:
 
@@ -149,6 +150,7 @@ Response `200`:
 {
   "status": "ok",
   "service": "CloudTask API",
+  "database": "sqlite",
   "uptime": 42,
   "timestamp": "2026-08-26T11:24:34.952Z"
 }
@@ -259,7 +261,7 @@ curl -X DELETE http://localhost:3000/api/tasks/<id>
 4. Instance type: **t2.micro** / **t3.micro** (Free Tier eligible).
 5. Key pair: create a new key pair (e.g. `cloudtask-key`) and download the `.pem` file.
    Keep it private — never commit it to the repository.
-6. Storage: default **8 GB gp3 EBS volume** (this holds the app and `tasks.json`).
+6. Storage: default **8 GB gp3 EBS volume** (this holds the app and the SQLite database).
 7. Launch the instance and note its **Public IPv4 address**.
 
 ### Step 2 — Configure the Security Group
@@ -466,9 +468,11 @@ passwords, AWS keys or `.pem` files, and `.gitignore` excludes `*.pem` and `.env
 ### 5. Storage
 
 The instance's **EBS (Elastic Block Store)** volume provides persistent block storage for
-the operating system, the application source code, `node_modules`, and the application
-data file `data/tasks.json`. Because EBS persists independently of the instance's memory,
-tasks survive application restarts and instance reboots. As part of the DA the EBS volume
+the operating system, the application source code, `node_modules`, and the **SQLite
+database file** `data/cloudtask.db`. Because EBS persists independently of the instance's
+memory, tasks survive application restarts and instance reboots. The database is a plain
+file on this volume, so the entire stack - frontend, API and database - lives on the one
+EC2 instance, with no external database service involved. As part of the DA the EBS volume
 can be **expanded** — modify the volume size in the EC2 console, then grow the partition
 and filesystem on the instance:
 
@@ -486,5 +490,161 @@ df -h                                  # confirm the new size
 * No authentication is included — this is a demonstration app, by design.
 * Never commit your `.pem` key, AWS access keys, or any credentials. `.gitignore` already
   excludes `*.pem` and `.env`.
-* `data/tasks.json` is git-ignored so each deployment starts with a clean task list; the
-  server recreates it automatically.
+* `data/cloudtask.db` is git-ignored so each deployment starts with a clean database; the
+  server recreates and initialises it automatically on first start.
+* All SQL uses **parameterised prepared statements** (`better-sqlite3`), so task text is
+  always treated as data and never as SQL - SQL injection through the API is not possible.
+* The `tasks` table adds `CHECK` constraints on `priority` and `status`, so invalid values
+  cannot be written even if a request bypasses the application-level validation.
+* The database file is reachable only by the Unix user running Node.js. SQLite listens on
+  no network port at all, so unlike a database server it cannot be reached from the
+  internet even if a security group rule were misconfigured.
+
+---
+
+## 10. SQLite Database
+
+Task data is stored in a **SQLite** database that runs as part of the application on the
+EC2 instance. SQLite is an embedded database: it is a library inside the Node.js process
+writing to a single file, not a separate server process. Nothing outside the instance is
+involved, which is what makes the whole application — frontend, API and database —
+deployed on EC2.
+
+### Package
+
+| Package | Purpose |
+|---------|---------|
+| `better-sqlite3` | SQLite driver for Node.js (synchronous API, prepared statements) |
+
+```bash
+npm install better-sqlite3
+```
+
+### Database location
+
+```
+~/cloud_demo/data/cloudtask.db
+```
+
+The path can be overridden with the `DB_FILE` environment variable. SQLite also creates
+`cloudtask.db-wal` and `cloudtask.db-shm` alongside it because the app enables
+**WAL (write-ahead logging)** mode, which handles unclean shutdowns more safely. All three
+are git-ignored — the database holds runtime data and never belongs in the repository.
+
+### Schema
+
+Created automatically by [`db.js`](db.js):
+
+```sql
+CREATE TABLE IF NOT EXISTS tasks (
+  id          TEXT PRIMARY KEY,
+  title       TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  priority    TEXT NOT NULL DEFAULT 'medium'
+                CHECK (priority IN ('low', 'medium', 'high')),
+  status      TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'completed')),
+  created_at  TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_tasks_status     ON tasks (status);
+CREATE INDEX IF NOT EXISTS idx_tasks_created_at ON tasks (created_at);
+```
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | TEXT | Primary key, base36 string generated by the app |
+| `title` | TEXT | Required, trimmed |
+| `description` | TEXT | Optional, defaults to `''` |
+| `priority` | TEXT | `low` / `medium` / `high`, enforced by `CHECK` |
+| `status` | TEXT | `pending` / `completed`, enforced by `CHECK` |
+| `created_at` | TEXT | ISO 8601 timestamp |
+
+The column is `created_at`, but the API returns it as `createdAt`; `db.js` maps between
+the two so the REST contract and the frontend are unchanged from the earlier version.
+
+### How the application initialises it
+
+On every `npm start`, `db.init()` runs **before** the server accepts traffic and:
+
+1. creates the `data/` directory if missing;
+2. opens (or creates) `data/cloudtask.db`;
+3. runs `CREATE TABLE IF NOT EXISTS` — safe to repeat on every start;
+4. imports any tasks from an older `data/tasks.json`, but **only if the table is empty**,
+   then renames the file to `tasks.json.migrated` so the import never runs twice;
+5. logs how many tasks the database contains.
+
+No manual migration step or `sqlite3` shell command is needed.
+
+```
+SQLite database ready at /home/ubuntu/cloud_demo/data/cloudtask.db (3 task(s)).
+CloudTask server running on http://localhost:3000
+```
+
+### Updating the deployed instance
+
+```bash
+cd ~/cloud_demo
+git pull
+npm install            # installs better-sqlite3
+pm2 restart cloudtask  # or: pm2 restart all
+pm2 logs cloudtask --lines 20
+```
+
+`better-sqlite3` is a native module and normally installs a prebuilt binary. If `npm
+install` instead tries to compile and fails, install the build tools once and retry:
+
+```bash
+sudo apt update && sudo apt install -y build-essential python3
+npm install better-sqlite3
+```
+
+Nginx, the security group, and the PM2 process name are unchanged — only the Node.js
+process needs restarting.
+
+### Verifying persistence on EC2
+
+```bash
+# 1. Create a task through the public URL
+curl -X POST http://<EC2-PUBLIC-IP>/api/tasks \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Persistence test","priority":"high"}'
+
+# 2. Restart Node.js - the database file is untouched by this
+pm2 restart cloudtask
+
+# 3. The task is still there
+curl http://<EC2-PUBLIC-IP>/api/tasks
+```
+
+The data even survives a full instance reboot, because the database file lives on the
+EBS volume:
+
+```bash
+sudo reboot          # reconnect after ~30s
+curl http://<EC2-PUBLIC-IP>/api/tasks
+```
+
+### Inspecting the database directly
+
+Useful during the demo to prove a real database is in use:
+
+```bash
+sudo apt install -y sqlite3
+cd ~/cloud_demo
+sqlite3 data/cloudtask.db
+
+sqlite> .tables
+sqlite> .schema tasks
+sqlite> SELECT id, title, priority, status FROM tasks;
+sqlite> SELECT status, COUNT(*) FROM tasks GROUP BY status;
+sqlite> .quit
+```
+
+### Backing it up
+
+Because the database is one file, a backup is a file copy:
+
+```bash
+cp data/cloudtask.db ~/cloudtask-backup-$(date +%F).db
+```
